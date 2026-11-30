@@ -140,6 +140,20 @@ class BasePage {
   }
 
   /**
+   * Scroll so `target` sits in the upper quarter of the window, e.g. a dropdown before it
+   * is opened: its list then opens above the sticky footer. Opened low on the page, the
+   * list's options lie over the footer's step bar; moving the mouse onto one shows a step
+   * tooltip ("My schools") that takes the click, on every retry (seen 2026-11-26, TC_09
+   * Non-resident: the "Canada" option).
+   * @param {import('@playwright/test').Locator} target
+   * @returns {Promise<void>}
+   */
+  async scrollNearTop(target) {
+    await target.scrollIntoViewIfNeeded();
+    await target.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - window.innerHeight / 4));
+  }
+
+  /**
    * Work out the signed-in user's application ID. The application wizard lives at
    * /ug-app/<id>/<step> (old flat routes like /my-information now 404).
    * Order: this.applicationId (set by the test) -> current URL -> APPLICATION_ID env

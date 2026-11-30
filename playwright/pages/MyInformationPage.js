@@ -304,7 +304,7 @@ class MyInformationPage extends BasePage {
      */
     async chooseFromDropdown(comboboxSelector, optionText) {
         const combobox = this.page.locator(comboboxSelector);
-        await combobox.scrollIntoViewIfNeeded();
+        await this.scrollNearTop(combobox);
         await combobox.click();
         // The list can fail to open on a lost click (Firefox/WebKit): click once more.
         if (!(await this.option().waitFor({ state: 'visible', timeout: this.assertionTimeout }).then(() => true).catch(() => false))) {
@@ -338,7 +338,7 @@ class MyInformationPage extends BasePage {
         // A dropdown that appears after an answer (e.g. the visa type after "not a U.S. citizen")
         // can take longer than 5 s to render in Firefox.
         await combobox.waitFor({ state: 'visible', timeout: this.navigationTimeout });
-        await combobox.scrollIntoViewIfNeeded();
+        await this.scrollNearTop(combobox);
         await combobox.click();
         const option = this.option(optionText);
         // An already-selected option shows a check mark on a second line ("Army\n✓").
