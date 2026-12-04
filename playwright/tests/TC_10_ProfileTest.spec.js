@@ -122,8 +122,10 @@ test.describe('Profile Page Tests', () => {
         await freshPage();
         const { birthday } = await profilePage.readProfile();
         await profilePage.openEditor('birthday');
-        const { month, day, year } = await profilePage.readBirthdayForm();
-        expect(`${month} ${day}, ${year}`).toBe(birthday);
+        // The profile shows e.g. "May 06, 2002"; the editor's fields 05 / 06 / 2002.
+        const [shownMonth, shownDay, shownYear] = birthday.replace(',', '').split(' ');
+        expect(await profilePage.readBirthdayForm())
+            .toEqual({ month: shownMonth, day: String(Number(shownDay)), year: shownYear });
         await profilePage.cancel();
     });
 

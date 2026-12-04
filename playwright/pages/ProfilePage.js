@@ -86,17 +86,21 @@ class ProfilePage extends BasePage {
             suffixSelect: 'role=combobox[name=/^Suffix\\b/]',
 
             // edit-preferred-first-name
-            preferredFirstNameInput: 'role=textbox[name="Preferred first name (Optional)"]',
+            // Reads "Preferred first name Optional" (was "(Optional)"), like Middle name / Suffix.
+            preferredFirstNameInput: 'role=textbox[name=/^Preferred first name\\b/]',
 
             // edit-birthday
+            // Since 2026-12-04 typed month / day / year segments (spinbuttons "month,", "day,",
+            // "year,"), no longer Month / Day / Year dropdowns.
             birthdayGroup: 'role=group[name="Birthday"]',
-            birthMonthSelect: 'role=combobox[name="Month"s]',
-            birthDaySelect: 'role=combobox[name="Day"s]',
-            birthYearSelect: 'role=combobox[name="Year"s]',
+            birthMonthInput: 'role=spinbutton[name=/^month/i]',
+            birthDayInput: 'role=spinbutton[name=/^day/i]',
+            birthYearInput: 'role=spinbutton[name=/^year/i]',
 
             // edit-pronoun, edit-gender
-            pronounsGroup: 'role=radiogroup[name="Pronouns (Optional)"]',
-            genderGroup: 'role=radiogroup[name="Gender identity (Optional)"]',
+            // "Pronouns Optional" / "Gender identity Optional" (was "(Optional)").
+            pronounsGroup: 'role=radiogroup[name=/^Pronouns\\b/]',
+            genderGroup: 'role=radiogroup[name=/^Gender identity\\b/]',
             radio: 'role=radio',
 
             // edit-phone-number
@@ -353,14 +357,25 @@ class ProfilePage extends BasePage {
     }
 
     /**
-     * Values on the open edit-birthday page.
+     * Values on the open edit-birthday page: the month as its name (the field shows "05"),
+     * day and year as numbers without leading zeros, e.g. { month: 'May', day: '6', year: '2002' }.
      * @returns {Promise<{ month: string, day: string, year: string }>}
      */
     async readBirthdayForm() {
+        const group = this.page.locator(this.selectors.birthdayGroup);
+        /** @param {string} selector */
+        const segment = async (selector) => {
+            const box = group.locator(selector);
+            await expect(box).toBeVisible({ timeout: this.assertionTimeout });
+            const now = await box.getAttribute('aria-valuenow');
+            return String(Number(now ?? (await box.innerText()).trim()));
+        };
+        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+            'September', 'October', 'November', 'December'];
         return {
-            month: await this.page.locator(this.selectors.birthMonthSelect).inputValue(),
-            day: await this.page.locator(this.selectors.birthDaySelect).inputValue(),
-            year: await this.page.locator(this.selectors.birthYearSelect).inputValue(),
+            month: months[Number(await segment(this.selectors.birthMonthInput)) - 1],
+            day: await segment(this.selectors.birthDayInput),
+            year: await segment(this.selectors.birthYearInput),
         };
     }
 
