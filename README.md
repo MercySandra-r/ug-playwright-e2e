@@ -8,7 +8,7 @@ Everything lives in the `playwright/` folder.
 
 ## What is covered
 
-The suite has 303 tests in 31 spec files (`playwright/tests/`), numbered in the order of the
+The suite has 302 tests in 31 spec files (`playwright/tests/`), numbered in the order of the
 application.
 
 | Spec | Area | Tests |
@@ -148,7 +148,7 @@ Tests carry Playwright tags, so a quick set can be run without the whole suite:
 |---|---|---|---|
 | Smoke | `npm run test:smoke` | 9 (`@smoke`) | Landing page, sign-up, sign-in validation, pre-application dashboard, My information, Profile, Next steps, Preview and the Kaplan landing page: the site is up and an applicant can get started. About 1 minute. |
 | Regression | `npm run test:regression` | 112 (`@regression`) | Smoke, the quick checks on every page from sign-in to Preview, and one complete flow (F1) through to submission. |
-| Full | `npm run test:full` | all 303 | Everything, including the long tests (10 schools and colleges, the residency scenarios, multiple applications, every end-to-end flow). |
+| Full | `npm run test:full` | all 302 | Everything, including the long tests (10 schools and colleges, the residency scenarios, multiple applications, every end-to-end flow). |
 
 Smoke tests are also tagged `@regression`. Any tag can be run directly, for example
 `npx playwright test --project=chromium --grep @smoke`. To add a test to a set, give it a tag:

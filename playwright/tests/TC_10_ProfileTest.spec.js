@@ -182,7 +182,7 @@ test.describe('Profile Page Tests', () => {
         expect((await profilePage.readProfile()).genderIdentity).toBe('Prefer not to disclose');
     });
 
-    test('Phone editor shows the current number and answers; Cancel keeps them', async () => {
+    test('Phone editor shows the current number and answers; empty Save shows field validations; Cancel keeps them', { tag: '@regression' }, async () => {
         await freshPage();
         const before = await profilePage.readProfile();
         await profilePage.openEditor('phoneNumber');
@@ -190,16 +190,15 @@ test.describe('Profile Page Tests', () => {
         expect(`${form.countryCode} (${form.phone.slice(0, 3)}) ${form.phone.slice(3, 6)}-${form.phone.slice(6)}`).toBe(before.phoneNumber);
         expect(form.sms).toBe(before.smsPreference);
         expect(form.isMobile).toMatch(/^(Yes|No)$/);
-        await profilePage.cancel();
-    });
 
-    test('Phone: empty Save shows field validations', { tag: '@regression' }, async () => {
-        await freshPage();
-        await profilePage.openEditor('phoneNumber');
         await profilePage.clearPhone();
         const errors = await profilePage.captureSaveValidations('Profile phone');
-        expect(errors.length).toBeGreaterThan(0);
+        expect(errors.length, 'validations on an empty Save').toBeGreaterThan(0);
         await profilePage.cancel();
+
+        const after = await profilePage.readProfile();
+        expect(after.phoneNumber, 'phone kept after Cancel').toBe(before.phoneNumber);
+        expect(after.smsPreference, 'SMS preference kept after Cancel').toBe(before.smsPreference);
     });
 
     test('Return to dashboard', async () => {
