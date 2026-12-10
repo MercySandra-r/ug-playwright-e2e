@@ -13,9 +13,10 @@ const { signUpVerifiedAccount } = require('../utils/authHelper');
  * editable with exactly one application in progress). Serial.
  *
  * To keep that shared account intact:
- *  - Fields the application relies on (legal name, birthday, phone) are only opened,
- *    checked and cancelled; their validation is checked on an empty Save, which
+ *  - Fields the application relies on (legal name, birthday, phone) are opened, checked
+ *    and cancelled; their validation is checked on an empty Save, which
  *    captureFieldValidations refuses to let through (it throws if the page moves on).
+ *    Birthday is also saved once, one day off, and the original put back straight after.
  *  - Low-impact fields are saved: preferred first name (set, then cleared again),
  *    pronouns and gender identity.
  *
@@ -54,6 +55,16 @@ test.describe('Profile Page Tests', () => {
     });
 
     const freshPage = () => profilePage.navigateToProfile();
+
+    /**
+     * The profile's birthday text ("May 06, 2002") in readBirthdayForm's form
+     * ({ month: 'May', day: '6', year: '2002' }).
+     * @param {string} text
+     */
+    const birthdayParts = (text) => {
+        const [month, day, year] = text.replace(',', '').split(' ');
+        return { month, day: String(Number(day)), year };
+    };
 
     test('Profile menu "Edit profile" opens the profile', { tag: '@regression' }, async () => {
         await profilePage.openProfileFromDashboard();
@@ -122,11 +133,34 @@ test.describe('Profile Page Tests', () => {
         await freshPage();
         const { birthday } = await profilePage.readProfile();
         await profilePage.openEditor('birthday');
-        // The profile shows e.g. "May 06, 2002"; the editor's fields 05 / 06 / 2002.
-        const [shownMonth, shownDay, shownYear] = birthday.replace(',', '').split(' ');
-        expect(await profilePage.readBirthdayForm())
-            .toEqual({ month: shownMonth, day: String(Number(shownDay)), year: shownYear });
+        expect(await profilePage.readBirthdayForm()).toEqual(birthdayParts(birthday));
         await profilePage.cancel();
+    });
+
+    test('Birthday can be changed and saved; the new date stays after a reload', async () => {
+        await freshPage();
+        const original = birthdayParts((await profilePage.readProfile()).birthday);
+        // One day later (earlier at a month's end), so the applicant's age barely moves.
+        const day = Number(original.day);
+        const changed = { ...original, day: String(day < 28 ? day + 1 : day - 1) };
+        try {
+            await profilePage.updateBirthday(changed);
+            expect(birthdayParts((await profilePage.readProfile()).birthday), 'profile after Save').toEqual(changed);
+
+            await page.reload();
+            await profilePage.verifyPageLoaded();
+            expect(birthdayParts((await profilePage.readProfile()).birthday), 'profile after a reload').toEqual(changed);
+            await profilePage.openEditor('birthday');
+            expect(await profilePage.readBirthdayForm(), 'editor after a reload').toEqual(changed);
+            await profilePage.cancel();
+        } finally {
+            // Put the original birthday back: the application's questions depend on the age.
+            await freshPage();
+            if (JSON.stringify(birthdayParts((await profilePage.readProfile()).birthday)) !== JSON.stringify(original)) {
+                await profilePage.updateBirthday(original);
+            }
+        }
+        expect(birthdayParts((await profilePage.readProfile()).birthday), 'original birthday restored').toEqual(original);
     });
 
     test('Pronouns: options and saving a choice', async () => {

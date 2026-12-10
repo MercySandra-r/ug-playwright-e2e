@@ -19,6 +19,9 @@ const FIELDS = {
 /** Shown instead of a value when an optional field is empty. */
 const EMPTY_VALUES = ['Add one', 'Select'];
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+    'September', 'October', 'November', 'December'];
+
 /**
  * Page Object for the applicant profile (/profile), reached from the Profile menu's
  * "Edit profile" or Review's Profile section.
@@ -370,13 +373,38 @@ class ProfilePage extends BasePage {
             const now = await box.getAttribute('aria-valuenow');
             return String(Number(now ?? (await box.innerText()).trim()));
         };
-        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
-            'September', 'October', 'November', 'December'];
         return {
-            month: months[Number(await segment(this.selectors.birthMonthInput)) - 1],
+            month: MONTHS[Number(await segment(this.selectors.birthMonthInput)) - 1],
             day: await segment(this.selectors.birthDayInput),
             year: await segment(this.selectors.birthYearInput),
         };
+    }
+
+    /**
+     * Open the birthday editor, type a new birthday and save it. The editor takes dates from
+     * 1922-01-01 to 2021-12-31 (seen 2026-12-10). Changing the birthday changes the applicant's
+     * age for the application, so callers put the original back afterwards.
+     * @param {{ month: string, day: string|number, year: string|number }} birthday - month as a
+     *   name ("May") or number ("5")
+     * @returns {Promise<void>}
+     */
+    async updateBirthday({ month, day, year }) {
+        await this.openEditor('birthday');
+        const monthNumber = /^\d+$/.test(String(month)) ? Number(month) : MONTHS.indexOf(String(month)) + 1;
+        if (monthNumber < 1) throw new Error(`Unknown month "${month}"`);
+        const group = this.page.locator(this.selectors.birthdayGroup);
+        // Each segment takes typed digits and replaces what it shows.
+        for (const [selector, value] of /** @type {Array<[string, string]>} */ ([
+            [this.selectors.birthMonthInput, String(monthNumber).padStart(2, '0')],
+            [this.selectors.birthDayInput, String(day).padStart(2, '0')],
+            [this.selectors.birthYearInput, String(year)],
+        ])) {
+            await group.locator(selector).click();
+            await this.page.keyboard.type(value, { delay: 80 });
+        }
+        expect(await this.readBirthdayForm(), 'the birthday as typed')
+            .toEqual({ month: MONTHS[monthNumber - 1], day: String(Number(day)), year: String(year) });
+        await this.save();
     }
 
     /**
