@@ -129,17 +129,14 @@ test.describe('Profile Page Tests', () => {
         expect(cleared.welcomeName).toBe(cleared.legalName);
     });
 
-    test('Birthday editor shows the current birthday; Cancel keeps it', async () => {
-        await freshPage();
-        const { birthday } = await profilePage.readProfile();
-        await profilePage.openEditor('birthday');
-        expect(await profilePage.readBirthdayForm()).toEqual(birthdayParts(birthday));
-        await profilePage.cancel();
-    });
-
-    test('Birthday can be changed and saved; the new date stays after a reload', async () => {
+    test('Birthday editor shows the current birthday; Cancel keeps it; a changed birthday is saved and stays after a reload', async () => {
         await freshPage();
         const original = birthdayParts((await profilePage.readProfile()).birthday);
+        await profilePage.openEditor('birthday');
+        expect(await profilePage.readBirthdayForm(), 'editor shows the current birthday').toEqual(original);
+        await profilePage.cancel();
+        expect(birthdayParts((await profilePage.readProfile()).birthday), 'birthday kept after Cancel').toEqual(original);
+
         // One day later (earlier at a month's end), so the applicant's age barely moves.
         const day = Number(original.day);
         const changed = { ...original, day: String(day < 28 ? day + 1 : day - 1) };
