@@ -35,7 +35,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  *    suffix), edit-preferred-first-name, edit-birthday (month/day/year), edit-pronoun
  *    (He/Him, She/Her, They/Them), edit-gender (Female, Male, Nonbinary, Identity not
  *    listed, Prefer not to disclose), edit-phone-number (country code, number, mobile and
- *    SMS questions).
+ *    SMS questions). Since 2026-12-15 the country code is a button that opens a searchable
+ *    list of countries with their calling codes ("India +91").
  * There is no address or emergency contact on Profile any more.
  *
  * What can be edited depends on the account's in-progress applications (QA team,
@@ -107,7 +108,12 @@ class ProfilePage extends BasePage {
             radio: 'role=radio',
 
             // edit-phone-number
-            countryCodeInput: 'role=textbox[name="Country code"]',
+            // Since 2026-12-15 the country code is a button named "Country code, <country>,
+            // <+code>" that opens a list (role=listbox) with a search box and one option per
+            // country ("India +91"). Was a "Country code" text box.
+            countryCodeButton: 'role=button[name=/^Country code,/]',
+            countryCodeSearch: 'role=combobox[name="Search countries and calling codes"]',
+            countryCodeList: 'role=listbox',
             phoneNumberInput: 'role=textbox[name="Phone number"s]',
             mobileGroup: 'role=radiogroup[name="Is this a mobile number?"]',
             smsGroup: 'role=radiogroup[name=/SMS messaging/]',
@@ -409,7 +415,8 @@ class ProfilePage extends BasePage {
 
     /**
      * Values on the open edit-phone-number page.
-     * @returns {Promise<{ countryCode: string, phone: string, isMobile: string|undefined, sms: string|undefined }>}
+     * @returns {Promise<{ country: string, countryCode: string, phone: string, isMobile: string|undefined, sms: string|undefined }>}
+     *   country and countryCode come from the country code button ("United States", "+1")
      */
     async readPhoneForm() {
         /** @param {string} group */
@@ -417,12 +424,71 @@ class ProfilePage extends BasePage {
             const radio = this.page.locator(group).getByRole('radio', { checked: true });
             return (await radio.count()) ? (await radio.first().innerText()).trim() : undefined;
         };
+        const [, country = '', countryCode = ''] = (await this.countryCodeName()).match(/^Country code,\s*(.*),\s*(\+\d+)\s*$/) || [];
         return {
-            countryCode: await this.page.locator(this.selectors.countryCodeInput).inputValue(),
+            country,
+            countryCode,
             phone: (await this.page.locator(this.selectors.phoneNumberInput).inputValue()).replace(/\D/g, ''),
             isMobile: await checked(this.selectors.mobileGroup),
             sms: await checked(this.selectors.smsGroup),
         };
+    }
+
+    /** @returns {Promise<string>} the country code button's name, e.g. "Country code, United States, +1" */
+    async countryCodeName() {
+        const button = this.page.locator(this.selectors.countryCodeButton);
+        await button.waitFor({ state: 'visible', timeout: this.assertionTimeout });
+        return ((await button.getAttribute('aria-label')) || '').trim();
+    }
+
+    /**
+     * Open the country code list on the edit-phone-number page.
+     * @returns {Promise<import('@playwright/test').Locator>} the open list
+     */
+    async openCountryCodeList() {
+        const list = this.page.locator(this.selectors.countryCodeList)
+            .filter({ has: this.page.locator(this.selectors.countryCodeSearch) });
+        if (!(await list.isVisible().catch(() => false))) await this.page.locator(this.selectors.countryCodeButton).click();
+        await list.waitFor({ state: 'visible', timeout: this.assertionTimeout });
+        return list;
+    }
+
+    /**
+     * Options of the country code list, optionally after typing in its search box.
+     * @param {string} [search]
+     * @returns {Promise<string[]>} e.g. ["India +91", ...]
+     */
+    async getCountryCodeOptions(search) {
+        const list = await this.openCountryCodeList();
+        const options = list.getByRole('option');
+        if (search !== undefined) {
+            // Typed, not fill(): in UI mode fill() waited for the box to count as "editable"
+            // until the test timed out (2026-12-15), though the box was open and focused.
+            const box = this.page.locator(this.selectors.countryCodeSearch);
+            await expect(box).toBeVisible({ timeout: this.assertionTimeout });
+            await box.press('Control+A');
+            await box.press('Backspace');
+            await box.pressSequentially(search, { delay: 30 });
+            // The list filters as you type.
+            await expect.poll(async () => {
+                const shown = await options.allInnerTexts();
+                return shown.length > 0 && shown.every((o) => o.toLowerCase().includes(search.toLowerCase()));
+            }, { timeout: this.assertionTimeout }).toBe(true);
+        }
+        return (await options.allInnerTexts()).map((o) => o.replace(/\s+/g, ' ').trim());
+    }
+
+    /**
+     * Choose a country code on the open edit-phone-number page (nothing is saved).
+     * @param {string} country - as listed, e.g. "India"
+     * @returns {Promise<void>}
+     */
+    async selectCountryCode(country) {
+        await this.getCountryCodeOptions(country);
+        const list = await this.openCountryCodeList();
+        const option = list.getByRole('option').filter({ hasText: new RegExp(`^\\s*${country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+\\+\\d+\\s*$`) });
+        await option.first().click();
+        await expect.poll(() => this.countryCodeName(), { timeout: this.assertionTimeout }).toContain(`, ${country}, +`);
     }
 
     /**

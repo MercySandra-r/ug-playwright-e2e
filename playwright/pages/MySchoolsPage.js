@@ -24,8 +24,9 @@ const BasePage = require('./BasePage');
  *   "Previous post-secondary (college/university) eligibility".
  *
  * Transcript policy
- *   "Which transcripts do I need to send?" opens a dialog; an acknowledgement checkbox
- *   is required.
+ *   A paragraph on official transcripts and My ASU Priority Tasks, then "Which transcripts
+ *   will I need to send?" (was "do I need", changed 2026-12-15), which opens the
+ *   "Transcript Requirements" dialog; an acknowledgement checkbox is required.
  *
  * Dropdowns are custom comboboxes with a "Search..." box; options are role=option.
  *
@@ -104,7 +105,9 @@ class MySchoolsPage extends BasePage {
             eligibilityGroupAfterHeading: 'xpath=following::*[@role="radiogroup"][1]',
 
             // Transcript policy
-            transcriptsLink: 'role=link[name="Which transcripts do I need to send?"]',
+            // The paragraph right after the "Transcript policy" heading.
+            transcriptPolicyText: 'xpath=following-sibling::p[1]',
+            transcriptsLink: 'role=link[name="Which transcripts will I need to send?"]',
             transcriptAck: 'role=checkbox[name=/I acknowledge that I will need to submit official transcripts/]',
             acknowledgementCheckboxes: 'role=checkbox[name=/^I (acknowledge|understand)/]',
 
@@ -713,7 +716,16 @@ class MySchoolsPage extends BasePage {
     }
 
     /**
-     * Open "Which transcripts do I need to send?" and return the dialog text.
+     * The text under the "Transcript policy" heading.
+     * @returns {Promise<string>}
+     */
+    async getTranscriptPolicyText() {
+        const text = this.page.locator(this.selectors.transcriptHeading).locator(this.selectors.transcriptPolicyText);
+        return ((await text.textContent({ timeout: this.assertionTimeout })) || '').replace(/\s+/g, ' ').trim();
+    }
+
+    /**
+     * Open "Which transcripts will I need to send?" and return the dialog text.
      * @returns {Promise<string>}
      */
     async openTranscriptRequirements() {

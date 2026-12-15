@@ -179,14 +179,24 @@ test.describe('Profile Page Tests', () => {
         expect((await profilePage.readProfile()).genderIdentity).toBe('Prefer not to disclose');
     });
 
-    test('Phone editor shows the current number and answers; empty Save shows field validations; Cancel keeps them', { tag: '@regression' }, async () => {
+    test('Phone editor shows the current number and answers; the country code list can be searched; empty Save shows field validations; Cancel keeps them', { tag: '@regression' }, async () => {
         await freshPage();
         const before = await profilePage.readProfile();
         await profilePage.openEditor('phoneNumber');
         const form = await profilePage.readPhoneForm();
+        expect(form.country, 'country on the country code button').toBeTruthy();
         expect(`${form.countryCode} (${form.phone.slice(0, 3)}) ${form.phone.slice(3, 6)}-${form.phone.slice(6)}`).toBe(before.phoneNumber);
         expect(form.sms).toBe(before.smsPreference);
         expect(form.isMobile).toMatch(/^(Yes|No)$/);
+
+        // Country code: a list of countries with their calling codes, filtered by the search box.
+        const all = await profilePage.getCountryCodeOptions();
+        expect(all.length, 'countries listed').toBeGreaterThan(100);
+        expect(all).toContain('United States +1');
+        for (const option of all) expect(option, 'each option is "<country> +<code>"').toMatch(/^.+ \+\d+$/);
+        expect(await profilePage.getCountryCodeOptions('India')).toContain('India +91');
+        await profilePage.selectCountryCode('India');
+        expect((await profilePage.readPhoneForm()).countryCode).toBe('+91');
 
         await profilePage.clearPhone();
         const errors = await profilePage.captureSaveValidations('Profile phone');

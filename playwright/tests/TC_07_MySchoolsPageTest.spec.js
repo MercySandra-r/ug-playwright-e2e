@@ -126,9 +126,22 @@ test.describe('My Schools Page Tests', () => {
         await schoolsPage.markNoCollegeAttended();
     });
 
-    test('Transcript requirements dialog', { tag: '@regression' }, async () => {
+    test('Transcript policy text and the transcript requirements dialog', { tag: '@regression' }, async () => {
+        // Policy text as of 2026-12-15.
+        const policy = await schoolsPage.getTranscriptPolicyText();
+        expect(policy).toContain('Official transcripts from all institutions you’ve attended are required for admission to ASU.');
+        expect(policy).toContain('transcript requests for any institutions that still require an official transcript will be added to your My ASU Priority Tasks.');
+        expect(policy).toContain('If ASU has already received a transcript from an institution, no task will be added.');
+
         const text = await schoolsPage.openTranscriptRequirements();
+        expect(text).toContain('Transcript Requirements');
         expect(text).toContain('High school transcripts only');
+        expect(text).toContain('only submit high school transcripts. This includes GED transcripts.');
+        expect(text).toContain('High school and college transcripts');
+        expect(text).toContain('less than 24 college credit hours or you are under the age of 22 years old');
+        expect(text).toContain('College transcripts only');
+        expect(text).toContain('If you have 24 or more credit hours and are over the age of 22 years old, then submit college transcripts.');
+        expect(text).toContain('Some programs may require high school transcripts regardless of transfer credits or age.');
         await schoolsPage.closeDialog();
     });
 
