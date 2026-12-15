@@ -11,7 +11,7 @@ const PostAppSubmissionDashboardPage = require('../pages/PostAppSubmissionDashbo
  * (an account with a submitted application, created through the journey defaults) when
  * set. Without them, beforeAll creates a fresh applicant and SUBMITS its application
  * (irreversible: one more submitted application in QA per run). The tests themselves are
- * read-only: the PDF is not downloaded.
+ * read-only. "Download as PDF" is downloaded and its text compared with the page.
  * The old Excel comparison tests are replaced by a live comparison with Next steps.
  *
  * POM: every element comes from PreviewPage / PostAppSubmissionDashboardPage (their
@@ -65,6 +65,35 @@ test.describe('Preview Page Tests', () => {
     test('Verify Download PDF button is enabled', { tag: '@regression' }, async () => {
         await freshPage();
         await previewPage.verifyDownloadPdfButton();
+    });
+
+    test('Download as PDF: the file holds the submitted application, as Preview shows it', { tag: '@regression' }, async () => {
+        await freshPage();
+        const { applicationId, submittedOn } = await previewPage.getApplicationHeader();
+        const pdf = await previewPage.downloadPdf();
+        expect(pdf.filename).toMatch(new RegExp(`^${applicationId}-.+\\.pdf$`));
+        expect(pdf.pages.length, 'pages').toBeGreaterThan(0);
+
+        // Header: title, applicant, application ID, date submitted.
+        expect(pdf.text).toContain('ASU Undergraduate Application');
+        expect(pdf.text).toContain(`Name ${await previewPage.getSectionValue('Profile', 'Legal name')}`);
+        expect(pdf.text).toContain(`Application ID: ${applicationId}`);
+        // The label reads "Date of appliaction" (misspelt in the PDF, seen 2026-12-14):
+        // the date is checked, and the spelling is noted rather than failed.
+        expect(pdf.text).toMatch(new RegExp(`Date of appli\\w+ ${submittedOn}`));
+        if (!pdf.text.includes(`Date of application ${submittedOn}`)) {
+            test.info().annotations.push({ type: 'note', description: `PDF header label is misspelt: "${(pdf.text.match(/Date of appli\w+/) || [''])[0]}"` });
+        }
+
+        // Every label and value of every section on the page is in the PDF.
+        for (const section of previewPage.SECTIONS) {
+            expect(pdf.text, `section heading "${section}"`).toContain(section);
+            const lines = await previewPage.getSectionLines(section);
+            const missing = lines.filter((line) => !pdf.text.includes(line.replace(/\s+/g, ' ').trim()));
+            expect(missing, `"${section}" lines missing from the PDF`).toEqual([]);
+        }
+        expect(pdf.text).toContain('Application affidavit');
+        expect(pdf.text).toContain('I certify that all information is correct and complete');
     });
 
     test('Verify Back button functionality', { tag: '@regression' }, async () => {

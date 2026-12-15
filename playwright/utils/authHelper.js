@@ -185,9 +185,13 @@ async function signInExistingAccount(page, email, password) {
     const idp = new AsuIdpPage(page);
     await idp.startFromApp();
     await idp.openLoginFromIdp();
+    const since = new Date();
     await idp.signIn(email, password);
     const formError = await idp.getFormError(5000);
     if (formError) throw new Error(`IdP rejected sign-in for ${email}: "${formError}"`);
+    // The IdP may ask for an emailed code at sign-in too (seen 2026-12-14).
+    const LoginPage = require('../pages/LoginPage');
+    await new LoginPage(page).enterSignInCodeIfAsked(email, since);
     await idp.waitForAppRedirect();
     noteSignedIn(page, email);
 }

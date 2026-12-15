@@ -4,6 +4,8 @@ const { startApplicationAt } = require('../utils/applicationJourney');
 const AZResidencyPage = require('../pages/AZResidencyPage');
 const ReviewPage = require('../pages/ReviewPage');
 const PostAppSubmissionDashboardPage = require('../pages/PostAppSubmissionDashboardPage');
+const { signedInEmail } = require('../utils/accountLog');
+const { SUBMISSION_CONFIRMATION, waitForSubmissionConfirmation } = require('../utils/applicantEmails');
 
 /**
  * Flow F1: Greater24_US_Res_SpouseDependent_FutureGrad_InstateSchool_OOS_ABOR
@@ -22,7 +24,8 @@ const PostAppSubmissionDashboardPage = require('../pages/PostAppSubmissionDashbo
  * My program then asks for a campus before the start term.
  *
  * One fresh account per run (beforeAll), taken through steps 1-4 with the answers above;
- * the tests then cover Arizona residency, Review with the fee waiver, and submission.
+ * the tests then cover Arizona residency, Review with the fee waiver, submission, and the
+ * submission confirmation email (read from the test inbox).
  *
  * THIS FLOW ALWAYS SUBMITS the application (it cannot be undone), so every run leaves one
  * submitted application in QA. The last name is different on every run, so runs don't look
@@ -111,6 +114,8 @@ test.describe('F1 Greater24 US Res SpouseDependent FutureGrad InstateSchool OOS 
         residencySaved = true;
     }
     let submitted = false;
+    /** When Submit was clicked, so only the confirmation for this submission counts. */
+    let submittedAt = new Date();
     /** IRREVERSIBLE: certifies and submits the application (once). */
     async function ensureSubmitted() {
         if (submitted) return;
@@ -118,6 +123,7 @@ test.describe('F1 Greater24 US Res SpouseDependent FutureGrad InstateSchool OOS 
         await reviewPage.navigateToReviewPage();
         await reviewPage.setFeeWaivers(await reviewPage.getSelectedFeeWaivers(), false);
         await reviewPage.requestFeeWaiver({ reasons: testData.feeWaiver.reasons, signature: fullName });
+        submittedAt = new Date();
         await reviewPage.submitApplication({ certify: true, paymentOption: null });
         await reviewPage.waitForSubmitted();
         submitted = true;
@@ -191,6 +197,7 @@ test.describe('F1 Greater24 US Res SpouseDependent FutureGrad InstateSchool OOS 
         expect(await reviewPage.getFeeWaiverSignature()).toBe(fullName);
 
         // IRREVERSIBLE: certify and submit. No payment option: the fee waiver replaces it.
+        submittedAt = new Date();
         await reviewPage.submitApplication({ certify: true, paymentOption: null });
         await reviewPage.waitForSubmitted();
         submitted = true;
@@ -202,5 +209,17 @@ test.describe('F1 Greater24 US Res SpouseDependent FutureGrad InstateSchool OOS 
         dashboard.applicationId = applicationId;
         await dashboard.verifyPageLoaded();
         expect(await dashboard.getSubmittedApplicationId()).toBe(applicationId);
+    });
+
+    test('Submission confirmation email is sent to the applicant', { tag: '@regression' }, async ({}, testInfo) => {
+        await ensureSubmitted();
+        const email = signedInEmail(page) || '';
+        expect(email, 'the account signed in to').toBeTruthy();
+        // It usually arrives within seconds of Submit (seen 2026-12-08 to 2026-12-10).
+        const mail = await waitForSubmissionConfirmation(email, { since: submittedAt, timeoutMs: 150000 });
+        testInfo.annotations.push({ type: 'note', description: `Confirmation email to ${email} received ${mail.date}` });
+        expect(mail.from).toContain(SUBMISSION_CONFIRMATION.from);
+        expect(mail.subject).toBe(SUBMISSION_CONFIRMATION.subject);
+        for (const sentence of SUBMISSION_CONFIRMATION.text) expect(mail.body).toContain(sentence);
     });
 });

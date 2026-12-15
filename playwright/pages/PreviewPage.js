@@ -16,7 +16,9 @@ const SECTIONS = ['Profile', 'My information', 'My program', 'My schools', 'My h
  *  - Six collapsible summary sections (same label/value layout as Review, no Edit)
  *  - Application affidavit: "Read affidavit" expands the text inline; the certify
  *    checkbox is shown ticked and disabled
- * downloadPdf is deliberately not automated; tests only check the button.
+ *  - "Download as PDF" saves the whole application as a PDF, made in the browser;
+ *    downloadPdf() returns its text
+ *    (header, the six sections with the same labels and values as the page, the affidavit).
  *
  * POM rule for this page: every element is declared here. Fixed elements are named in
  * `this.selectors`; a section's disclosure button comes from sectionButton(). Specs use
@@ -219,11 +221,28 @@ class PreviewPage extends BasePage {
     // ------------------------------------------------------------------ actions
 
     /**
-     * The PDF button is shown and enabled. (The download itself isn't automated.)
+     * The PDF button is shown and enabled.
      * @returns {Promise<void>}
      */
     async verifyDownloadPdfButton() {
         await expect(this.page.locator(this.selectors.downloadPdfButton)).toBeEnabled();
+    }
+
+    /**
+     * Click "Download as PDF" and read the file. The PDF is made in the browser (no server
+     * call) and named "<applicationId>-<timestamp>.pdf" (checked 2026-12-14).
+     * @returns {Promise<{ filename: string, bytes: number, text: string, pages: string[][] }>}
+     *   text: the PDF's text, whitespace collapsed (see utils/pdfText.js)
+     */
+    async downloadPdf() {
+        const { readPdfText } = require('../utils/pdfText');
+        const [download] = await Promise.all([
+            this.page.waitForEvent('download', { timeout: this.navigationTimeout }),
+            this.page.locator(this.selectors.downloadPdfButton).click(),
+        ]);
+        const file = await download.path();
+        const pdf = require('fs').readFileSync(file);
+        return { filename: download.suggestedFilename(), bytes: pdf.length, ...readPdfText(pdf) };
     }
 
     /**

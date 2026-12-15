@@ -157,6 +157,52 @@ class GmailUtils {
     }
 
     /**
+     * Poll the inbox until an email to `toAddress` matching the sender and subject arrives;
+     * the newest match is returned.
+     *
+     * @param {Object} opts
+     * @param {string} opts.toAddress
+     * @param {string} [opts.fromContains] - Sender filter, e.g. 'admissions@asu.edu'.
+     * @param {string} [opts.subjectContains] - Subject filter; quote a phrase: '"Submission Confirmation"'.
+     * @param {Date} [opts.since] - Only mail received at/after this time. Without it, any time.
+     * @param {number} [opts.timeoutMs] - Give up after this long (default: 60000).
+     * @param {number} [opts.pollIntervalMs] - Gap between polls (default: 5000).
+     * @returns {Promise<{ subject: string, from: string, date: string, body: string, messageId: string, count: number }>}
+     *   count: how many emails matched.
+     */
+    async waitForEmail({ toAddress, fromContains, subjectContains, since, timeoutMs = 60000, pollIntervalMs = 5000 }) {
+        if (!this.gmail) throw new Error('GmailUtils not initialized. Call initialize() first.');
+        const queryParts = [`to:${toAddress}`];
+        // Gmail's `after:` is second-granularity; subtract a little slack for clock skew.
+        if (since) queryParts.push(`after:${Math.floor(since.getTime() / 1000) - 30}`);
+        if (fromContains) queryParts.push(`from:${fromContains}`);
+        if (subjectContains) queryParts.push(`subject:${subjectContains}`);
+        const q = queryParts.join(' ');
+        const deadline = Date.now() + timeoutMs;
+        logger.info(`Waiting for email (q="${q}")`);
+        while (Date.now() < deadline) {
+            const list = await this.gmail.users.messages.list({ userId: 'me', q, maxResults: 20 });
+            const messages = list.data.messages || [];
+            if (messages.length > 0) {
+                const msg = await this.gmail.users.messages.get({ userId: 'me', id: messages[0].id, format: 'full' });
+                return {
+                    subject: this._header(msg.data, 'Subject'),
+                    from: this._header(msg.data, 'From'),
+                    date: this._header(msg.data, 'Date'),
+                    // HTML entities left by the tag stripping (&#39; etc.) decoded, spaces collapsed.
+                    body: this._extractBody(msg.data)
+                        .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ')
+                        .replace(/\s+/g, ' ').trim(),
+                    messageId: String(messages[0].id),
+                    count: messages.length,
+                };
+            }
+            await new Promise((r) => setTimeout(r, pollIntervalMs));
+        }
+        throw new Error(`No email for ${toAddress} within ${Math.round(timeoutMs / 1000)} s (q="${q}")`);
+    }
+
+    /**
      * IDs of the most recent messages sent to `toAddress` (newest first).
      * @param {string} toAddress
      * @param {number} [max]

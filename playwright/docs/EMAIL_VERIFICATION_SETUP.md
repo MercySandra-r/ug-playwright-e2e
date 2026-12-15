@@ -16,6 +16,7 @@ email with the Gmail API, complete verification, and land back on the app authen
 | `utils/integrations/gmailUtils.js` | Read-only Gmail client; `waitForVerificationEmail()` polls for the mail and extracts a code **and** any link. |
 | `pages/AsuIdpPage.js` | Page object for `login.asu.edu` sign-up / sign-in / verification. |
 | `utils/authHelper.js` | `signUpVerifiedAccount(page)`, `signInExistingAccount(page, email, pw)`. Both start from the app's **Sign in** button. |
+| `utils/applicantEmails.js` | Emails the app sends to applicants: `waitForSubmissionConfirmation()` and the expected sender, subject and sentences. |
 | `utils/emailSequence.js` | Persistent sign-up address sequence: `base+asuqa0001@gmail.com`, `0002`, ... stored in `state/email-sequence.json`. |
 
 ## Sign-up addresses (sequence)
@@ -75,6 +76,31 @@ and consider saving `storageState` once so every spec starts authenticated.
   filters on that sender and subject, and `gmailUtils` matches exactly 6 digits.
 - `submitVerificationCode()` entered the code and the OAuth callback returned to the app
   authenticated. TC_02 passed headed in about 32s.
+
+## Sign-in codes for existing accounts (2026-12-14)
+
+Signing in to an account that already exists can now ask for a 6-digit code by email (the
+same "Your Verification Code" mail as sign-up; it does not ask every time).
+`LoginPage.login()` and `authHelper.signInExistingAccount()` both call
+`LoginPage.enterSignInCodeIfAsked()`: after the password it waits up to 30 s for the app, a
+code field, or an error. If a code field shows, it reads the code sent after the sign-in
+started and enters it.
+
+While one code is still pending, the IdP refuses a new sign-in with "Email verification is
+required, but another email verification request is already in progress. Please try again
+later." The helper fails at once with that message rather than waiting. It cleared after
+about ten minutes on 2026-12-14. Avoid signing in to the same account many times in a row.
+
+## Submission confirmation email
+
+After Submit, ASU Admission Services (`admissions@asu.edu`) sends "ASU Undergraduate
+Admission Application Submission Confirmation" to the applicant. It is HTML only and has
+the same text for every applicant (no name, application ID or program), so the check is the
+sender, the subject and the fixed sentences (`utils/applicantEmails.js`). It usually arrives
+within seconds. `gmailUtils.waitForEmail()` is the generic search used for it: by address,
+sender, subject and an optional "received after" time; it returns the subject, sender, date
+and the body as plain text. Flow F1 (TC_14) checks it after its own Submit. An account
+submitted long ago does not always have one, so TC_12 does not check it.
 
 ## Things to watch
 

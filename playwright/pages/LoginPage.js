@@ -31,6 +31,9 @@ class LoginPage extends BasePage {
             incorrectCredentialsError: 'text=Incorrect username or password',
             emailRequiredError: 'text="Email is required"',
             passwordRequiredError: 'text="Password is required"',
+            // Sign-in asks for an emailed code (seen 2026-12-14); while an earlier code is
+            // still pending, a new sign-in is refused with this.
+            verificationInProgressError: 'text=/another email verification request is already in progress/i',
 
             // ASU web login (weblogin.asu.edu)
             asuriteSignInHeading: 'role=heading[name="Sign In"]',
@@ -188,7 +191,9 @@ class LoginPage extends BasePage {
             await this.navigateToLoginPage();
         }
         await this.enterCredentials(email, password);
+        const since = new Date();
         await this.clickLogin();
+        await this.enterSignInCodeIfAsked(email, since);
 
         // Success = the OAuth callback returned us to the application.
         try {
@@ -200,6 +205,50 @@ class LoginPage extends BasePage {
         } catch (e) {
             return false;
         }
+    }
+
+    /**
+     * Since 2026-12-14 the IdP can ask for an emailed verification code at sign-in, not only
+     * at sign-up. When the code screen appears, read the code from the test inbox and enter
+     * it; when the IdP refuses because an earlier code is still pending, fail with that
+     * message. Otherwise (straight back to the app, or a form error) do nothing.
+     * @param {string} email
+     * @param {Date} since - when Sign in was clicked, so an older code is not used
+     * @returns {Promise<void>}
+     */
+    async enterSignInCodeIfAsked(email, since) {
+        const AsuIdpPage = require('./AsuIdpPage');
+        const idp = new AsuIdpPage(this.page);
+        const codeField = this.page.locator(idp.selectors.otpDigitBoxes)
+            .or(this.page.locator(idp.selectors.otpCodeTextbox))
+            .or(this.page.locator(idp.selectors.otpCodeInput))
+            .first();
+        const inProgress = this.page.locator(this.selectors.verificationInProgressError);
+        const appUrl = /apply-qa\.apps\.asu\.edu\/(?!easso)/;
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
+            if (appUrl.test(this.page.url())) return;
+            if (await inProgress.isVisible().catch(() => false)) {
+                throw new Error(`Sign-in for ${email} needs an email code, but the IdP says an earlier code is still pending: ` +
+                    '"another email verification request is already in progress". Wait until it expires and run again.');
+            }
+            if (await codeField.isVisible().catch(() => false)) break;
+            if (await this.page.locator(this.selectors.incorrectCredentialsError).isVisible().catch(() => false)) return;
+            await this.page.waitForTimeout(500);
+        }
+        if (!(await codeField.isVisible().catch(() => false))) return;
+
+        const { inboxForEmail, getInboxes, gmailFor } = require('../utils/inboxes');
+        const gmail = await gmailFor(inboxForEmail(email) || getInboxes()[0]);
+        const { code, link } = await gmail.waitForVerificationEmail({
+            toAddress: email,
+            since,
+            fromContains: 'noreply@asu.edu',
+            subjectContains: '"Verification Code"',
+        });
+        if (code) await idp.submitVerificationCode(code);
+        else if (link) await idp.openVerificationLink(link);
+        else throw new Error(`The sign-in verification email for ${email} had neither a code nor a link`);
     }
 
     /**

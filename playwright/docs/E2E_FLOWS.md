@@ -80,7 +80,7 @@ payment option.
 
 | Flow | Spec | State |
 |---|---|---|
-| F1 | `tests/TC_14_F1_…` | Rebuilt |
+| F1 | `tests/TC_14_F1_…` | Rebuilt; also checks the submission confirmation email in the test inbox (2026-12-14) |
 | F2 | `tests/TC_15_F2_…` | Rebuilt: ASU Local, opened through the landing link `/?asulocal=`; program at ASU Local at Los Angeles |
 | F3 | `tests/TC_16_F3_…` | Rebuilt; the Tempe waiver shows only as no payment (dollar) option on Review, with no "waived" message |
 | F4 | `tests/TC_17_F4_…` | Rebuilt (2026-11-17): online, Nursing RN/BSN with a backup, HiSet, OOS (the flow name says OOS; the residency column says Arizona) |

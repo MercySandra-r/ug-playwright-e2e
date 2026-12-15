@@ -8,7 +8,7 @@ Everything lives in the `playwright/` folder.
 
 ## What is covered
 
-The suite has 301 tests in 31 spec files (`playwright/tests/`), numbered in the order of the
+The suite has 303 tests in 31 spec files (`playwright/tests/`), numbered in the order of the
 application.
 
 | Spec | Area | Tests |
@@ -25,8 +25,8 @@ application.
 | TC_10 | Profile | 12 |
 | TC_11 | Review, including the Submit validations (certification, payment option, fee waiver choice and signature) | 17 |
 | TC_12 | Post-submission dashboard ("Next steps") | 12 |
-| TC_13 | Preview of the submitted application | 16 |
-| TC_14–TC_24 | End-to-end flows F1–F11 (the flows of the automation flows workbook) | 70 |
+| TC_13 | Preview of the submitted application, including the downloaded PDF | 17 |
+| TC_14–TC_24 | End-to-end flows F1–F11 (the flows of the automation flows workbook; F1 also checks the submission confirmation email) | 71 |
 | TC_25 | End-to-end flow F12: Nursing RN/BSN with a backup program | 8 |
 | TC_26 | Flow F13, ASU Local: filtered programs, Pay later only, a second application | 5 |
 | TC_27 | Flow F14, Starbucks: the Starbucks link `/?partner=SCAP`, a Starbucks application, then a non-Starbucks second application | 6 |
@@ -66,8 +66,11 @@ carry the flow number after the TC number (e.g. `TC_31_F18_Kaplan_…`).
 - **Playwright** (`@playwright/test`) on Node.js: test runner, browsers, reports and trace viewer
 - **Page Object Model**: one class per page of the application in `playwright/pages/`; specs use
   those classes and contain no locators of their own
-- **Gmail API** (`googleapis`): reads the verification and password-reset codes that the ASU
-  sign-in service emails to new test accounts
+- **Gmail API** (`googleapis`): reads the emails sent to the test accounts: the sign-up,
+  sign-in and password-reset codes from the ASU sign-in service, and the submission
+  confirmation from ASU Admission Services
+- **PDF text reader** (`utils/pdfText.js`, built on Node's zlib, no extra package): reads the
+  text of the PDF that Preview downloads
 - **TypeScript compiler** in check mode: type-checks the JavaScript (`checkJs`, strict)
 - **dotenv**: settings and test accounts from `playwright/.env`
 - **ExcelJS**: keeps a spreadsheet of the accounts the suite creates
@@ -94,6 +97,11 @@ addresses. The suite creates its own accounts:
    one inbox.
 2. It reads the verification code from that inbox through the Gmail API and enters it.
 3. It carries on into the application with a verified account.
+
+Signing in to an existing account can also ask for a code by email (seen from 2026-12-14). The
+sign-in reads that code from the inbox the same way and enters it. If an earlier code is still
+pending, the sign-in service refuses with "another email verification request is already in
+progress"; the test then fails with that message. Wait about ten minutes and run it again.
 
 The test inbox is `ugnaaqaautomation@gmail.com`, which is whitelisted on the sign-in service, so
 accounts can be created without a limit. To set it up on a new machine:
@@ -147,8 +155,8 @@ Tests carry Playwright tags, so a quick set can be run without the whole suite:
 | Set | Command | Tests | What it covers |
 |---|---|---|---|
 | Smoke | `npm run test:smoke` | 9 (`@smoke`) | Landing page, sign-up, sign-in validation, pre-application dashboard, My information, Profile, Next steps, Preview and the Kaplan landing page: the site is up and an applicant can get started. About 1 minute. |
-| Regression | `npm run test:regression` | 112 (`@regression`) | Smoke, the quick checks on every page from sign-in to Preview, and one complete flow (F1) through to submission. |
-| Full | `npm run test:full` | all 301 | Everything, including the long tests (10 schools and colleges, the residency scenarios, multiple applications, every end-to-end flow). |
+| Regression | `npm run test:regression` | 114 (`@regression`) | Smoke, the quick checks on every page from sign-in to Preview, and one complete flow (F1) through to submission. |
+| Full | `npm run test:full` | all 303 | Everything, including the long tests (10 schools and colleges, the residency scenarios, multiple applications, every end-to-end flow). |
 
 Smoke tests are also tagged `@regression`. Any tag can be run directly, for example
 `npx playwright test --project=chromium --grep @smoke`. To add a test to a set, give it a tag:
@@ -209,10 +217,11 @@ while debugging a single test). An incoming webhook (`SLACK_WEBHOOK_URL`) or a b
 | `REVIEW_ALLOW_SUBMIT=1` | TC_11's last test really submits the application. Submission cannot be undone. |
 | `STARBUCKS_PARTNER_NUMBER`, `STARBUCKS_FIRST_NAME`, `STARBUCKS_LAST_NAME` | Optional. The Starbucks flows (F14 TC_27, the SCAP part of F15 TC_28) use the QA test partner in `utils/partnerTestData.js`; set these only to use a different partner number and name. |
 | `TEST_SSN` | Used only by the duplicate-application flow F7 (TC_20, `npm run test:dup-identity`): it must be the SSN of the application already submitted in QA. Other U.S. citizen applicants get a made-up number from a range that is never issued. |
-| `SUBMITTED_TEST_EMAIL` / `_PASSWORD` | An account with a submitted application for TC_12 and TC_13. Without it they create and submit one. |
+| `SUBMITTED_TEST_EMAIL` / `_PASSWORD` | An account with a submitted application for TC_12 and TC_13 (TC_13 also downloads its PDF). Without it they create and submit one. |
 | `FORGOT_PASSWORD_TEST_EMAIL` | A spare account for the password-reset test. Without it the test creates one. |
 
 The end-to-end flows (TC_14 onwards) always submit their application, with a new name each run.
+F1 (TC_14) then waits up to 2.5 minutes for the submission confirmation email in the test inbox.
 
 ## Project layout
 
@@ -220,7 +229,8 @@ The end-to-end flows (TC_14 onwards) always submit their application, with a new
 playwright/
   tests/        specs (TC_NN_*.spec.js)
   pages/        page objects, one per page of the application
-  utils/        sign-up, account pool, application journey, Gmail inbox, logging, report (reporters/), helpers
+  utils/        sign-up, account pool, application journey, Gmail inbox and applicant emails,
+                PDF text, logging, report (reporters/), helpers
   docs/         flow definitions and inbox setup
   credentials/  Google OAuth client and token (git-ignored)
   state/        address counter and account pool (git-ignored)
