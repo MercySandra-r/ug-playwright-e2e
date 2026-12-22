@@ -112,7 +112,9 @@ class MyASUProgramPage extends BasePage {
             selectionLine2: 'xpath=following::*[self::h3 or self::p][2]',
 
             // Nondegree path
-            visitingGroup: 'role=radiogroup[name="Are you visiting ASU from another college or university?"]',
+            // The radiogroup div has a <label for="group_bachelor_degree"> but no aria-label /
+            // aria-labelledby of its own, so match it by id rather than accessible name.
+            visitingGroup: '#group_bachelor_degree',
             nondegreeLocation: 'role=combobox[name="What ASU location would you like to attend?"]',
             nondegreeStartTermGroup: 'role=radiogroup[name=/^When would you like to start\\?/]',
 
